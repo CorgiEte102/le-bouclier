@@ -1,0 +1,28 @@
+# Dart / Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.dart.js
+*.dart.js.map
+*.dart.js.deps
+.packages
+build/
+pubspec.lock
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# Windows build artifacts
+windows/flutter/ephemeral/
+windows/x64/
+
+# macOS / Linux
+.DS_Store
+*.swp
+
+# Test coverage
+coverage/

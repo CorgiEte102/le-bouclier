@@ -1,0 +1,8 @@
+name: le_bouclier_workspace
+description: Monorepo workspace pour Le Bouclier
+
+workspace:
+  - packages/game_core
+  - packages/game_models
+  - packages/game_backend
+  - app
