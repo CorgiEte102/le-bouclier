@@ -1,17 +1,20 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import '../animation/scene_anchor_registry.dart';
 import 'card_widget.dart';
+import 'table_scene_layout.dart';
 
-const double _setupOpponentNaturalWidth = 200.0;
-const double _setupOpponentNaturalHeight = 148.0;
-const double _setupOpponentMinScale = 0.68;
-const double _setupOpponentGap = 12.0;
-const double _setupSidePadding = 16.0;
-const double _setupTopPadding = 12.0;
-const double _setupTableGap = 22.0;
+const _setupGeometry = TableSceneGeometryConfig(
+  naturalWidth: 200.0,
+  naturalHeight: 148.0,
+  minScale: 0.68,
+  gap: 12.0,
+  sidePadding: 16.0,
+  topPadding: 12.0,
+  tableGap: 22.0,
+  tableWidthFactor: 0.54,
+);
 
 class SetupTableLayout extends StatelessWidget {
   final List<PlayerState> players;
@@ -19,12 +22,7 @@ class SetupTableLayout extends StatelessWidget {
   final String activePlayerUid;
   final String bottomPlayerUid;
   final List<GameCard> deck;
-  final GlobalKey? deckKey;
-  final Map<String, GlobalKey> shieldSlotKeys;
-  final Map<String, List<GlobalKey>> pvSlotKeys;
-  final String? interactivePlayerUid;
-  final bool isAnimating;
-  final ValueChanged<SetupPlacement>? onTapPlacement;
+  final SceneAnchorRegistry anchors;
 
   const SetupTableLayout({
     super.key,
@@ -33,17 +31,14 @@ class SetupTableLayout extends StatelessWidget {
     required this.activePlayerUid,
     required this.bottomPlayerUid,
     required this.deck,
-    this.deckKey,
-    this.shieldSlotKeys = const {},
-    this.pvSlotKeys = const {},
-    this.interactivePlayerUid,
-    this.isAnimating = false,
-    this.onTapPlacement,
+    required this.anchors,
   });
 
   @override
   Widget build(BuildContext context) {
-    final bottomPlayer = players.firstWhere((p) => p.uid == bottomPlayerUid);
+    final bottomPlayer = players.firstWhere(
+      (player) => player.uid == bottomPlayerUid,
+    );
     final opponents = _sortOpponents(bottomPlayer);
 
     return Column(
@@ -51,9 +46,10 @@ class SetupTableLayout extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final layout = _computeSceneLayout(
-                constraints.biggest,
-                opponents.length,
+              final layout = computeTableSceneLayout(
+                size: constraints.biggest,
+                opponentCount: opponents.length,
+                config: _setupGeometry,
               );
 
               return ClipRect(
@@ -75,17 +71,23 @@ class SetupTableLayout extends StatelessWidget {
                     Positioned(
                       left: layout.cx - 23,
                       top: layout.cy - 34,
-                      child: _DeckPile(key: deckKey, count: deck.length),
+                      child: _DeckPile(
+                        key: anchors.deckKey,
+                        count: deck.length,
+                      ),
                     ),
-                    for (int i = 0; i < opponents.length; i++)
+                    for (int index = 0; index < opponents.length; index++)
                       Positioned(
-                        left: layout.placements[i].left,
-                        top: layout.placements[i].top,
-                        width: layout.placements[i].width,
-                        child: _buildSeat(
-                          player: opponents[i],
+                        left: layout.placements[index].left,
+                        top: layout.placements[index].top,
+                        width: layout.placements[index].width,
+                        child: _SetupPlayerZone(
+                          player: opponents[index],
+                          isActive: opponents[index].uid == activePlayerUid,
+                          isCurrentUser: false,
                           compact: true,
                           scale: layout.scale,
+                          anchors: anchors.setupAnchorsFor(opponents[index]),
                         ),
                       ),
                   ],
@@ -99,7 +101,14 @@ class SetupTableLayout extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),
-              child: _buildSeat(player: bottomPlayer, compact: false, scale: 1),
+              child: _SetupPlayerZone(
+                player: bottomPlayer,
+                isActive: bottomPlayer.uid == activePlayerUid,
+                isCurrentUser: true,
+                compact: false,
+                scale: 1,
+                anchors: anchors.setupAnchorsFor(bottomPlayer),
+              ),
             ),
           ),
         ),
@@ -107,37 +116,10 @@ class SetupTableLayout extends StatelessWidget {
     );
   }
 
-  Widget _buildSeat({
-    required PlayerState player,
-    required bool compact,
-    required double scale,
-  }) {
-    final canInteract = player.uid == interactivePlayerUid && !isAnimating;
-    final nextPvIndex = player.pvCards.length.clamp(0, 2);
-
-    return _SetupPlayerZone(
-      player: player,
-      isActive: player.uid == activePlayerUid,
-      isCurrentUser: player.uid == bottomPlayerUid,
-      compact: compact,
-      scale: scale,
-      shieldSlotKey: shieldSlotKeys[player.uid],
-      pvKeys: pvSlotKeys[player.uid] ?? const <GlobalKey>[],
-      highlightedShield: canInteract && player.shield == null,
-      highlightedPvIndex: canInteract && player.shield != null && player.pvCards.length < 3
-          ? nextPvIndex
-          : null,
-      onTapShield: canInteract && player.shield == null
-          ? () => onTapPlacement?.call(SetupPlacement.shield)
-          : null,
-      onTapPv: canInteract && player.shield != null && player.pvCards.length < 3
-          ? () => onTapPlacement?.call(SetupPlacement.pv)
-          : null,
-    );
-  }
-
   List<PlayerState> _sortOpponents(PlayerState bottomPlayer) {
-    final opponents = players.where((p) => p.uid != bottomPlayer.uid).toList();
+    final opponents = players
+        .where((player) => player.uid != bottomPlayer.uid)
+        .toList();
     opponents.sort((a, b) {
       final aDistance = _seatDistance(bottomPlayer.seat, a.seat);
       final bDistance = _seatDistance(bottomPlayer.seat, b.seat);
@@ -149,132 +131,6 @@ class SetupTableLayout extends StatelessWidget {
   int _seatDistance(int fromSeat, int toSeat) {
     return (toSeat - fromSeat + seatCount) % seatCount;
   }
-
-  _SetupSceneLayout _computeSceneLayout(Size size, int opponentCount) {
-    final angles = _computeAngles(opponentCount);
-    final cx = size.width / 2;
-    final tableWidth = _tableWidthFor(size.width);
-    final tableHeight = _tableHeightFor(size.height);
-
-    _SetupSceneLayout? fallback;
-
-    for (double scale = 1.0; scale >= _setupOpponentMinScale; scale -= 0.04) {
-      final width = _setupOpponentNaturalWidth * scale;
-      final height = _setupOpponentNaturalHeight * scale;
-      final cy = min(
-        size.height - 12.0 - tableHeight / 2,
-        max(
-          size.height * 0.60,
-          _setupTopPadding + tableHeight / 2 + height + 18,
-        ),
-      );
-      final rx = min(
-        size.width / 2 - _setupSidePadding - width / 2,
-        tableWidth / 2 + width / 2 + 46,
-      );
-      final ry = min(
-        cy - _setupTopPadding - height / 2,
-        tableHeight / 2 + height / 2 + _setupTableGap,
-      );
-
-      final placements = [
-        for (final angle in angles)
-          _OpponentPlacement(
-            width: width,
-            height: height,
-            left: cx + rx * cos(angle) - width / 2,
-            top: cy - ry * sin(angle) - height / 2,
-          ),
-      ];
-
-      fallback ??= _SetupSceneLayout(
-        cx: cx,
-        cy: cy,
-        scale: scale,
-        tableWidth: tableWidth,
-        tableHeight: tableHeight,
-        placements: placements,
-      );
-
-      final hasOverflow = placements.any(
-        (placement) =>
-            placement.left < _setupSidePadding ||
-            placement.right > size.width - _setupSidePadding ||
-            placement.top < _setupTopPadding,
-      );
-
-      final tableRect = Rect.fromCenter(
-        center: Offset(cx, cy),
-        width: tableWidth,
-        height: tableHeight,
-      );
-      final hasTableOverlap = placements.any((p) => p.rect.overlaps(tableRect));
-
-      if (hasOverflow || _hasOverlap(placements) || hasTableOverlap) {
-        continue;
-      }
-
-      return _SetupSceneLayout(
-        cx: cx,
-        cy: cy,
-        scale: scale,
-        tableWidth: tableWidth,
-        tableHeight: tableHeight,
-        placements: placements,
-      );
-    }
-
-    return fallback ??
-        _SetupSceneLayout(
-          cx: cx,
-          cy: size.height * 0.58,
-          scale: _setupOpponentMinScale,
-          tableWidth: tableWidth,
-          tableHeight: tableHeight,
-          placements: const [],
-        );
-  }
-
-  bool _hasOverlap(List<_OpponentPlacement> placements) {
-    for (int i = 0; i < placements.length; i++) {
-      for (int j = i + 1; j < placements.length; j++) {
-        if (placements[i].rect
-            .inflate(_setupOpponentGap / 2)
-            .overlaps(placements[j].rect.inflate(_setupOpponentGap / 2))) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  double _tableWidthFor(double width) {
-    final maxWidth = max(320.0, width - _setupSidePadding * 2);
-    return min(width * 0.54, maxWidth);
-  }
-
-  double _tableHeightFor(double height) {
-    return min(max(120.0, height * 0.34), 212.0);
-  }
-
-  List<double> _computeAngles(int count) {
-    if (count == 0) return const [];
-    if (count == 1) return const [pi / 2];
-    if (count == 2) return const [pi * 0.84, pi * 0.16];
-
-    final span = switch (count) {
-      3 => pi,
-      4 => pi * 1.10,
-      _ => pi * 1.20,
-    };
-    final start = pi / 2 + span / 2;
-    final end = pi / 2 - span / 2;
-
-    return List.generate(
-      count,
-      (index) => start + (end - start) * (index / (count - 1)),
-    );
-  }
 }
 
 class _SetupPlayerZone extends StatelessWidget {
@@ -283,12 +139,7 @@ class _SetupPlayerZone extends StatelessWidget {
   final bool isCurrentUser;
   final bool compact;
   final double scale;
-  final GlobalKey? shieldSlotKey;
-  final List<GlobalKey> pvKeys;
-  final bool highlightedShield;
-  final int? highlightedPvIndex;
-  final VoidCallback? onTapShield;
-  final VoidCallback? onTapPv;
+  final PlayerZoneAnchors anchors;
 
   const _SetupPlayerZone({
     required this.player,
@@ -296,24 +147,19 @@ class _SetupPlayerZone extends StatelessWidget {
     required this.isCurrentUser,
     required this.compact,
     required this.scale,
-    this.shieldSlotKey,
-    this.pvKeys = const <GlobalKey>[],
-    this.highlightedShield = false,
-    this.highlightedPvIndex,
-    this.onTapShield,
-    this.onTapPv,
+    required this.anchors,
   });
 
   double get _uiScale => scale.clamp(0.72, 1.0);
 
   @override
   Widget build(BuildContext context) {
-    final cardW = (compact ? 34.0 : 46.0) * _uiScale;
-    final pad = (compact ? 8.0 : 12.0) * _uiScale;
+    final cardWidth = (compact ? 34.0 : 46.0) * _uiScale;
+    final padding = (compact ? 8.0 : 12.0) * _uiScale;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
-      padding: EdgeInsets.all(pad),
+      padding: EdgeInsets.all(padding),
       decoration: BoxDecoration(
         color: isActive
             ? const Color(0xFF0f3460).withValues(alpha: 0.95)
@@ -367,25 +213,25 @@ class _SetupPlayerZone extends StatelessWidget {
           ),
           SizedBox(height: (compact ? 6 : 10) * _uiScale),
           _ShieldSlot(
-            slotKey: shieldSlotKey,
-            width: cardW,
+            slotKey: anchors.shieldKey,
+            width: cardWidth,
             card: player.shield,
-            highlighted: highlightedShield,
-            onTap: onTapShield,
           ),
           SizedBox(height: (compact ? 6 : 10) * _uiScale),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              for (int i = 0; i < 3; i++) ...[
+              for (int index = 0; index < 3; index++) ...[
                 _PvSlot(
-                  slotKey: i < pvKeys.length ? pvKeys[i] : null,
-                  width: cardW,
-                  card: i < player.pvCards.length ? player.pvCards[i] : null,
-                  highlighted: highlightedPvIndex == i,
-                  onTap: highlightedPvIndex == i ? onTapPv : null,
+                  slotKey: index < anchors.pvKeys.length
+                      ? anchors.pvKeys[index]
+                      : null,
+                  width: cardWidth,
+                  card: index < player.pvCards.length
+                      ? player.pvCards[index]
+                      : null,
                 ),
-                if (i < 2) SizedBox(width: 4 * _uiScale),
+                if (index < 2) SizedBox(width: 4 * _uiScale),
               ],
             ],
           ),
@@ -423,35 +269,27 @@ class _ShieldSlot extends StatelessWidget {
   final GlobalKey? slotKey;
   final double width;
   final GameCard? card;
-  final bool highlighted;
-  final VoidCallback? onTap;
 
   const _ShieldSlot({
     required this.slotKey,
     required this.width,
     required this.card,
-    required this.highlighted,
-    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final child = SizedBox(
+    return SizedBox(
       key: slotKey,
       width: width * 1.4,
       height: width,
       child: card != null
           ? ShieldCardWidget(card: card!, width: width)
           : _EmptySetupSlot(
-              highlighted: highlighted,
               label: 'Bouclier',
               width: width * 1.4,
               height: width,
             ),
     );
-
-    if (onTap == null) return child;
-    return GestureDetector(onTap: onTap, child: child);
   }
 }
 
@@ -459,46 +297,32 @@ class _PvSlot extends StatelessWidget {
   final GlobalKey? slotKey;
   final double width;
   final GameCard? card;
-  final bool highlighted;
-  final VoidCallback? onTap;
 
   const _PvSlot({
     required this.slotKey,
     required this.width,
     required this.card,
-    required this.highlighted,
-    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final child = SizedBox(
+    return SizedBox(
       key: slotKey,
       width: width,
       height: width * 1.4,
       child: card != null
           ? CardWidget(card: card!, width: width)
-          : _EmptySetupSlot(
-              highlighted: highlighted,
-              label: 'PV',
-              width: width,
-              height: width * 1.4,
-            ),
+          : _EmptySetupSlot(label: 'PV', width: width, height: width * 1.4),
     );
-
-    if (onTap == null) return child;
-    return GestureDetector(onTap: onTap, child: child);
   }
 }
 
 class _EmptySetupSlot extends StatelessWidget {
-  final bool highlighted;
   final String label;
   final double width;
   final double height;
 
   const _EmptySetupSlot({
-    required this.highlighted,
     required this.label,
     required this.width,
     required this.height,
@@ -511,22 +335,17 @@ class _EmptySetupSlot extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: highlighted
-            ? const Color(0xFFf4a261).withValues(alpha: 0.12)
-            : const Color(0xFF111827).withValues(alpha: 0.65),
+        color: const Color(0xFF111827).withValues(alpha: 0.65),
         borderRadius: BorderRadius.circular(7),
-        border: Border.all(
-          color: highlighted ? const Color(0xFFf4a261) : Colors.white12,
-          width: highlighted ? 1.6 : 1,
-        ),
+        border: Border.all(color: Colors.white12),
       ),
       child: Center(
         child: Text(
           label,
           style: TextStyle(
-            color: highlighted ? const Color(0xFFf8fafc) : Colors.white24,
-            fontSize: min(width, height) * 0.24,
-            fontWeight: highlighted ? FontWeight.w700 : FontWeight.w500,
+            color: Colors.white24,
+            fontSize: width < height ? width * 0.24 : height * 0.24,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -549,9 +368,9 @@ class _DeckPile extends StatelessWidget {
           height: 68,
           child: Stack(
             children: [
-              for (int i = 0; i < min(4, count); i++)
+              for (int index = 0; index < (count > 4 ? 4 : count); index++)
                 Positioned(
-                  bottom: i * 1.5,
+                  bottom: index * 1.5,
                   left: 0,
                   right: 0,
                   child: const FaceDownCardWidget(width: 44),
@@ -564,40 +383,4 @@ class _DeckPile extends StatelessWidget {
       ],
     );
   }
-}
-
-class _SetupSceneLayout {
-  final double cx;
-  final double cy;
-  final double scale;
-  final double tableWidth;
-  final double tableHeight;
-  final List<_OpponentPlacement> placements;
-
-  const _SetupSceneLayout({
-    required this.cx,
-    required this.cy,
-    required this.scale,
-    required this.tableWidth,
-    required this.tableHeight,
-    required this.placements,
-  });
-}
-
-class _OpponentPlacement {
-  final double left;
-  final double top;
-  final double width;
-  final double height;
-
-  const _OpponentPlacement({
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-  });
-
-  double get right => left + width;
-
-  Rect get rect => Rect.fromLTWH(left, top, width, height);
 }

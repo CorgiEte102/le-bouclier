@@ -1,89 +1,87 @@
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import 'scene_anchor_registry.dart';
 import '../widgets/flying_card.dart';
-
-const kCardAnimationDuration = Duration(seconds: 2);
-const kAttackAnimationDuration = Duration(milliseconds: 5500);
-
-Rect? _globalRect(GlobalKey key) {
-  final context = key.currentContext;
-  if (context == null) return null;
-
-  final box = context.findRenderObject() as RenderBox?;
-  if (box == null || !box.hasSize) return null;
-
-  final offset = box.localToGlobal(Offset.zero);
-  return offset & box.size;
-}
+import 'animation_profile.dart';
 
 class CardAnimator {
   final TickerProvider vsync;
+  final AnimationProfile profile;
   OverlayEntry? _entry;
   AnimationController? _controller;
 
-  CardAnimator({required this.vsync});
+  CardAnimator({
+    required this.vsync,
+    this.profile = AnimationProfile.production,
+  });
 
   void dispose() {
     _controller?.dispose();
     _entry?.remove();
   }
 
-  Future<void> animateDrawToPending({
-    required BuildContext context,
-    required GlobalKey deckKey,
-    required GlobalKey targetKey,
-  }) async {
-    final from = _globalRect(deckKey);
-    final to = _globalRect(targetKey);
-    if (from == null || to == null) return;
-
-    await _playOverlay(
-      context: context,
-      duration: kCardAnimationDuration,
-      builder: (animation) =>
-          DrawingCard(animation: animation, from: from, to: to),
-    );
-  }
-
   Future<void> animateDrawToCharge({
     required BuildContext context,
     required GameCard card,
-    required GlobalKey deckKey,
-    required GlobalKey targetKey,
+    required SceneAnchorRegistry anchors,
+    required SceneAnchorId fromAnchor,
+    required SceneAnchorId targetAnchor,
+    BuildContext? sceneRootContext,
   }) async {
-    final from = _globalRect(deckKey);
-    final to = _globalRect(targetKey);
+    final overlay = Overlay.of(context);
+    final from = anchors.rectFor(
+      fromAnchor,
+      sceneRootContext: sceneRootContext,
+    );
+    final to = anchors.rectFor(
+      targetAnchor,
+      sceneRootContext: sceneRootContext,
+    );
     if (from == null || to == null) return;
 
     await _playOverlay(
-      context: context,
-      duration: kCardAnimationDuration,
-      builder: (animation) =>
-          DrawingCard(animation: animation, from: from, to: to),
+      overlay: overlay,
+      duration: profile.drawDuration,
+      builder: (animation) => DrawingCard(
+        animation: animation,
+        from: from,
+        to: to,
+        profile: profile,
+      ),
     );
   }
 
   Future<void> animateDrawToShield({
     required BuildContext context,
     required GameCard card,
-    required GlobalKey deckKey,
-    required GlobalKey targetKey,
+    required SceneAnchorRegistry anchors,
+    required SceneAnchorId fromAnchor,
+    required SceneAnchorId targetAnchor,
     GameCard? replacedShield,
+    BuildContext? sceneRootContext,
   }) async {
-    final from = _globalRect(deckKey);
-    final to = _globalRect(targetKey);
+    final overlay = Overlay.of(context);
+    final from = anchors.rectFor(
+      fromAnchor,
+      sceneRootContext: sceneRootContext,
+    );
+    final to = anchors.rectFor(
+      targetAnchor,
+      sceneRootContext: sceneRootContext,
+    );
     if (from == null || to == null) return;
 
     await _playOverlay(
-      context: context,
-      duration: kCardAnimationDuration,
+      overlay: overlay,
+      duration: profile.drawDuration,
       builder: (animation) => ShieldReplaceFlyingCard(
         animation: animation,
         from: from,
         to: to,
         incomingCard: card,
         outgoingCard: replacedShield,
+        profile: profile,
       ),
     );
   }
@@ -92,57 +90,81 @@ class CardAnimator {
     required BuildContext context,
     required GameCard card,
     required SetupPlacement placement,
-    required GlobalKey deckKey,
-    required GlobalKey targetKey,
+    required SceneAnchorRegistry anchors,
+    required SceneAnchorId fromAnchor,
+    required SceneAnchorId targetAnchor,
+    BuildContext? sceneRootContext,
   }) async {
-    final from = _globalRect(deckKey);
-    final to = _globalRect(targetKey);
+    final overlay = Overlay.of(context);
+    final from = anchors.rectFor(
+      fromAnchor,
+      sceneRootContext: sceneRootContext,
+    );
+    final to = anchors.rectFor(
+      targetAnchor,
+      sceneRootContext: sceneRootContext,
+    );
     if (from == null || to == null) return;
 
     await _playOverlay(
-      context: context,
-      duration: kCardAnimationDuration,
+      overlay: overlay,
+      duration: profile.drawDuration,
       builder: (animation) => SetupPlacementFlyingCard(
         animation: animation,
         from: from,
         to: to,
         card: card,
         placement: placement,
+        profile: profile,
       ),
     );
   }
 
   Future<void> animateAttackReveal({
     required BuildContext context,
+    required SceneAnchorRegistry anchors,
     required GameCard card,
     required List<GameCard> usedCharges,
-    required GlobalKey deckKey,
-    required GlobalKey targetKey,
+    required SceneAnchorId deckAnchor,
+    required SceneAnchorId targetAnchor,
     required bool pierced,
     required int attackValue,
-    GlobalKey? shieldTargetKey,
-    List<GlobalKey> pvTargetKeys = const [],
-    GlobalKey? chargesSourceKey,
-    List<GlobalKey> shockwaveTargetKeys = const [],
+    SceneAnchorId? shieldTargetAnchor,
+    List<SceneAnchorId> pvTargetAnchors = const [],
+    SceneAnchorId? discardAnchor,
+    List<GameCard> replacementPvCards = const [],
+    SceneAnchorId? chargesSourceAnchor,
+    BuildContext? sceneRootContext,
+    ValueChanged<double>? onProgress,
   }) async {
-    final deckFrom = _globalRect(deckKey);
-    final to = _globalRect(targetKey);
+    final overlay = Overlay.of(context);
+    final sceneRootBox = sceneRootContext?.findRenderObject() as RenderBox?;
+
+    await WidgetsBinding.instance.endOfFrame;
+
+    final deckFrom = anchors.rectFor(deckAnchor, sceneRootBox: sceneRootBox);
+    final to = anchors.rectFor(targetAnchor, sceneRootBox: sceneRootBox);
     if (deckFrom == null || to == null) return;
 
-    final chargesFrom = chargesSourceKey == null
+    final chargesFrom = chargesSourceAnchor == null
         ? deckFrom
-        : (_globalRect(chargesSourceKey) ?? deckFrom);
-    final shieldTo = shieldTargetKey == null
+        : (anchors.rectFor(chargesSourceAnchor, sceneRootBox: sceneRootBox) ??
+              deckFrom);
+    final discardFrom = discardAnchor == null
         ? null
-        : _globalRect(shieldTargetKey);
-    final pvTargets = [for (final key in pvTargetKeys) ?_globalRect(key)];
-    final shockwaveTargets = [
-      for (final key in shockwaveTargetKeys) ?_globalRect(key),
+        : anchors.rectFor(discardAnchor, sceneRootBox: sceneRootBox);
+    final shieldTo = shieldTargetAnchor == null
+        ? null
+        : anchors.rectFor(shieldTargetAnchor, sceneRootBox: sceneRootBox);
+    final pvTargets = [
+      for (final anchor in pvTargetAnchors)
+        ?anchors.rectFor(anchor, sceneRootBox: sceneRootBox),
     ];
 
     await _playOverlay(
-      context: context,
-      duration: kAttackAnimationDuration,
+      overlay: overlay,
+      duration: profile.attackDuration,
+      onProgress: onProgress,
       builder: (animation) => AttackSequenceFlyingCard(
         animation: animation,
         deckFrom: deckFrom,
@@ -154,15 +176,18 @@ class CardAnimator {
         pierced: pierced,
         attackValue: attackValue,
         pvImpactRects: pvTargets,
-        shockwaveRects: shockwaveTargets,
+        discardFrom: discardFrom,
+        replacementPvCards: replacementPvCards,
+        profile: profile,
       ),
     );
   }
 
   Future<void> _playOverlay({
-    required BuildContext context,
+    required OverlayState overlay,
     required Duration duration,
     required Widget Function(Animation<double> animation) builder,
+    ValueChanged<double>? onProgress,
   }) async {
     _controller?.dispose();
     _controller = AnimationController(vsync: vsync, duration: duration);
@@ -171,20 +196,18 @@ class CardAnimator {
       parent: _controller!,
       curve: Curves.linear,
     );
+    void listener() => onProgress?.call(_controller!.value);
+    _controller!.addListener(listener);
 
-    // StackFit.expand est critique : il donne des contraintes tight (taille écran)
-    // aux enfants non-positionnés, ce qui permet à Positioned.fill de fonctionner.
     _entry = OverlayEntry(
       builder: (_) => IgnorePointer(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [builder(animation)],
-        ),
+        child: Stack(fit: StackFit.expand, children: [builder(animation)]),
       ),
     );
 
-    Overlay.of(context).insert(_entry!);
+    overlay.insert(_entry!);
     await _controller!.forward();
+    _controller!.removeListener(listener);
     _entry?.remove();
     _entry = null;
   }

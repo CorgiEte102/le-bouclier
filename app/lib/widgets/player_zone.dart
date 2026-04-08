@@ -3,6 +3,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import '../animation/charge_pile_layout.dart';
+import '../animation/player_zone_visual_effects.dart';
+import '../animation/scene_anchor_registry.dart';
 import 'card_widget.dart';
 
 class PlayerZone extends StatelessWidget {
@@ -12,11 +15,10 @@ class PlayerZone extends StatelessWidget {
   final bool compact;
   final bool isSelected;
   final double scale;
-  final GlobalKey? shieldKey;
+  final PlayerZoneAnchors anchors;
+  final PlayerZoneVisualEffects visualEffects;
   final bool hideShield;
-  final GlobalKey? chargesKey;
   final bool hideCharges;
-  final List<GlobalKey> pvKeys;
 
   const PlayerZone({
     super.key,
@@ -26,11 +28,10 @@ class PlayerZone extends StatelessWidget {
     this.compact = false,
     this.isSelected = false,
     this.scale = 1.0,
-    this.shieldKey,
+    this.anchors = PlayerZoneAnchors.empty,
+    this.visualEffects = PlayerZoneVisualEffects.none,
     this.hideShield = false,
-    this.chargesKey,
     this.hideCharges = false,
-    this.pvKeys = const <GlobalKey>[],
   });
 
   double get _uiScale => scale.clamp(0.72, 1.0);
@@ -100,10 +101,22 @@ class PlayerZone extends StatelessWidget {
                 child: Column(
                   children: [
                     SizedBox(
-                      key: shieldKey,
-                      child: ShieldCardWidget(
-                        card: player.shield!,
-                        width: cardW,
+                      key: anchors.shieldKey,
+                      width: cardW * 1.4,
+                      height: cardW,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ShieldCardWidget(card: player.shield!, width: cardW),
+                          if (visualEffects.shield.isVisible)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: _ShieldImpactOverlay(
+                                  effect: visualEffects.shield,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     SizedBox(height: 2 * _uiScale),
@@ -137,19 +150,32 @@ class PlayerZone extends StatelessWidget {
             children: [
               for (int i = 0; i < player.pvCards.length; i++)
                 SizedBox(
-                  key: i < pvKeys.length ? pvKeys[i] : null,
-                  child: CardWidget(card: player.pvCards[i], width: cardW),
-                ),
-              if (player.charges.isNotEmpty)
-                Opacity(
-                  opacity: hideCharges ? 0 : 1,
-                  child: _ChargesStack(
-                    key: chargesKey,
-                    count: player.charges.length,
-                    compact: compact,
-                    scale: _uiScale,
+                  key: i < anchors.pvKeys.length ? anchors.pvKeys[i] : null,
+                  width: cardW,
+                  height: cardW * 1.4,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CardWidget(card: player.pvCards[i], width: cardW),
+                      if ((visualEffects.pv[i] ?? PvEffectState.none).isVisible)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: _PvImpactOverlay(
+                              effect: visualEffects.pv[i]!,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+              _ChargeAnchorSlot(
+                landingKey: anchors.chargeLandingKey,
+                count: player.charges.length,
+                compact: compact,
+                scale: _uiScale,
+                visible: player.charges.isNotEmpty,
+                hidden: hideCharges,
+              ),
             ],
           ),
           SizedBox(height: (compact ? 4 : 6) * _uiScale),
@@ -211,13 +237,107 @@ class PlayerZone extends StatelessWidget {
   }
 }
 
+class _ShieldImpactOverlay extends StatelessWidget {
+  final ShieldEffectState effect;
+
+  const _ShieldImpactOverlay({required this.effect});
+
+  @override
+  Widget build(BuildContext context) {
+    final pulse = sin(effect.progress * pi).clamp(0.0, 1.0);
+    final opacity = effect.cracked
+        ? (0.18 + effect.progress * 0.82).clamp(0.0, 1.0)
+        : (pulse * 0.45).clamp(0.0, 1.0);
+
+    return Opacity(
+      opacity: opacity,
+      child: CustomPaint(
+        painter: _ShieldImpactPainter(
+          color: effect.cracked
+              ? const Color(0xFFef4444)
+              : const Color(0xFFf8fafc),
+          cracked: effect.cracked,
+        ),
+      ),
+    );
+  }
+}
+
+class _PvImpactOverlay extends StatelessWidget {
+  final PvEffectState effect;
+
+  const _PvImpactOverlay({required this.effect});
+
+  @override
+  Widget build(BuildContext context) {
+    final pulse = sin(effect.progress * pi).clamp(0.0, 1.0);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xFFef4444).withValues(alpha: 0.10 + pulse * 0.20),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: const Color(0xFFef4444).withValues(alpha: 0.28 + pulse * 0.42),
+          width: 1.4,
+        ),
+      ),
+    );
+  }
+}
+
+class _ShieldImpactPainter extends CustomPainter {
+  final Color color;
+  final bool cracked;
+
+  const _ShieldImpactPainter({required this.color, required this.cracked});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final strokePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final center = Offset(size.width / 2, size.height / 2);
+    final burst = Path()
+      ..moveTo(center.dx - size.width * 0.22, center.dy - size.height * 0.18)
+      ..lineTo(center.dx + size.width * 0.22, center.dy + size.height * 0.12)
+      ..moveTo(center.dx + size.width * 0.10, center.dy - size.height * 0.26)
+      ..lineTo(center.dx - size.width * 0.14, center.dy + size.height * 0.26);
+
+    canvas.drawPath(burst, strokePaint);
+
+    if (!cracked) return;
+
+    final crack = Path()
+      ..moveTo(center.dx - size.width * 0.06, size.height * 0.08)
+      ..lineTo(center.dx + size.width * 0.04, size.height * 0.30)
+      ..lineTo(center.dx - size.width * 0.02, size.height * 0.50)
+      ..lineTo(center.dx + size.width * 0.10, size.height * 0.72)
+      ..lineTo(center.dx - size.width * 0.04, size.height * 0.92)
+      ..moveTo(center.dx + size.width * 0.04, size.height * 0.30)
+      ..lineTo(center.dx + size.width * 0.18, size.height * 0.18)
+      ..moveTo(center.dx - size.width * 0.02, size.height * 0.50)
+      ..lineTo(center.dx - size.width * 0.20, size.height * 0.56)
+      ..moveTo(center.dx + size.width * 0.10, size.height * 0.72)
+      ..lineTo(center.dx + size.width * 0.24, size.height * 0.82);
+
+    canvas.drawPath(crack, strokePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ShieldImpactPainter oldDelegate) {
+    return oldDelegate.color != color || oldDelegate.cracked != cracked;
+  }
+}
+
 class _ChargesStack extends StatelessWidget {
   final int count;
   final bool compact;
   final double scale;
 
   const _ChargesStack({
-    super.key,
     required this.count,
     required this.compact,
     this.scale = 1.0,
@@ -225,47 +345,109 @@ class _ChargesStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cw = (compact ? 28.0 : 36.0) * scale;
-    final overlap = 8.0 * scale;
-    final visibleCount = min(count, 4);
-    final totalW = cw + (visibleCount - 1) * overlap;
+    final layout = ChargePileLayout.build(
+      count: count,
+      compact: compact,
+      scale: scale,
+    );
+    final visibleCount = min(
+      max(1, count),
+      ChargePileLayout.maxVisibleCards,
+    );
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        SizedBox(
-          width: totalW,
-          height: cw * 1.4,
-          child: Stack(
-            children: [
-              for (int i = 0; i < visibleCount; i++)
-                Positioned(
-                  left: i * overlap,
-                  child: FaceDownCardWidget(width: cw),
-                ),
-            ],
-          ),
-        ),
-        SizedBox(width: 3 * scale),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '\u00D7',
-              style: TextStyle(
-                color: Colors.white38,
-                fontSize: (compact ? 9 : 10) * scale,
+    return SizedBox(
+      width: layout.size.width,
+      height: layout.size.height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          for (int index = 0; index < visibleCount; index++)
+            Positioned(
+              left: layout.visibleCards[index].rect.left,
+              top: layout.visibleCards[index].rect.top,
+              child: Transform.rotate(
+                angle: layout.visibleCards[index].angle,
+                child: FaceDownCardWidget(width: layout.cardWidth),
               ),
             ),
-            VectorGlyphText(
-              text: '$count',
-              color: Colors.white38,
-              height: (compact ? 9 : 10) * scale,
+          Positioned(
+            left: layout.counterOffset.dx,
+            top: layout.counterOffset.dy,
+            width: layout.counterWidth,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '\u00D7',
+                  style: TextStyle(
+                    color: Colors.white38,
+                    fontSize: (compact ? 9 : 10) * scale,
+                  ),
+                ),
+                VectorGlyphText(
+                  text: '$count',
+                  color: Colors.white38,
+                  height: (compact ? 9 : 10) * scale,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChargeAnchorSlot extends StatelessWidget {
+  final GlobalKey? landingKey;
+  final int count;
+  final bool compact;
+  final double scale;
+  final bool visible;
+  final bool hidden;
+
+  const _ChargeAnchorSlot({
+    required this.landingKey,
+    required this.count,
+    required this.compact,
+    required this.scale,
+    required this.visible,
+    required this.hidden,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = ChargePileLayout.build(
+      count: count,
+      compact: compact,
+      scale: scale,
+    );
+
+    return SizedBox(
+      width: layout.size.width,
+      height: layout.size.height,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: layout.landingRect.left,
+              top: layout.landingRect.top,
+              width: layout.landingRect.width,
+              height: layout.landingRect.height,
+              child: Opacity(
+                opacity: visible && !hidden ? 1 : 0,
+                child: SizedBox.expand(key: landingKey),
+              ),
+            ),
+            Opacity(
+              opacity: visible && !hidden ? 1 : 0,
+              child: _ChargesStack(count: count, compact: compact, scale: scale),
             ),
           ],
         ),
-      ],
+      ),
     );
   }
 }

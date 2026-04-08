@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/game_provider.dart';
+import 'animation_lab_screen.dart';
 import 'pregame_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -150,6 +151,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 ),
+                if (isAnimationLabEnabled) ...[
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const AnimationLabScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.movie_filter_outlined),
+                    label: const Text(
+                      'OUVRIR LE LAB',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white12),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

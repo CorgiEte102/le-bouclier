@@ -3,19 +3,25 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import '../animation/player_zone_visual_effects.dart';
+import '../animation/scene_anchor_registry.dart';
 import 'card_widget.dart';
 import 'player_zone.dart';
+import 'table_scene_layout.dart';
 
 const double kCardW = 44.0;
 const double kCardH = 62.0;
 
-const double _opponentNaturalWidth = 196.0;
-const double _opponentNaturalHeight = 168.0;
-const double _opponentMinScale = 0.68;
-const double _opponentGap = 12.0;
-const double _tableSidePadding = 16.0;
-const double _tableTopPadding = 12.0;
-const double _opponentTableGap = 26.0;
+const _tableGeometry = TableSceneGeometryConfig(
+  naturalWidth: 196.0,
+  naturalHeight: 238.0,
+  minScale: 0.68,
+  gap: 12.0,
+  sidePadding: 16.0,
+  topPadding: 12.0,
+  tableGap: 26.0,
+  tableWidthFactor: 0.52,
+);
 
 class TableLayout extends StatelessWidget {
   final List<PlayerState> players;
@@ -30,12 +36,8 @@ class TableLayout extends StatelessWidget {
   final void Function(String uid) onTapPlayer;
   final GameCard? pendingCard;
   final bool showPendingFaceUp;
-  final GlobalKey? deckKey;
-  final Map<String, GlobalKey> playerZoneKeys;
-  final Map<String, GlobalKey> pendingCardSlotKeys;
-  final Map<String, GlobalKey> shieldKeys;
-  final Map<String, GlobalKey> chargeKeys;
-  final Map<String, List<GlobalKey>> pvKeys;
+  final SceneAnchorRegistry anchors;
+  final Map<String, PlayerZoneVisualEffects> playerEffects;
   final String? hiddenShieldUid;
   final String? hiddenChargesUid;
 
@@ -53,12 +55,8 @@ class TableLayout extends StatelessWidget {
     required this.onTapPlayer,
     this.pendingCard,
     this.showPendingFaceUp = false,
-    this.deckKey,
-    this.playerZoneKeys = const {},
-    this.pendingCardSlotKeys = const {},
-    this.shieldKeys = const {},
-    this.chargeKeys = const {},
-    this.pvKeys = const {},
+    required this.anchors,
+    this.playerEffects = const {},
     this.hiddenShieldUid,
     this.hiddenChargesUid,
   });
@@ -100,9 +98,12 @@ class TableLayout extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          _DeckPile(key: deckKey, count: deck.length),
+                          _DeckPile(key: anchors.deckKey, count: deck.length),
                           const SizedBox(width: 20),
-                          _DiscardPile(cards: discardPile),
+                          _DiscardPile(
+                            key: anchors.discardKey,
+                            cards: discardPile,
+                          ),
                         ],
                       ),
                     ),
@@ -127,7 +128,7 @@ class TableLayout extends StatelessWidget {
           padding: const EdgeInsets.only(top: 6),
           child: Center(
             child: _PendingCardSlot(
-              slotKey: pendingCardSlotKeys[bottomPlayer.uid],
+              slotKey: anchors.pendingKeyFor(bottomPlayer.uid),
               card: pendingCard,
               showFaceUp: showPendingFaceUp,
             ),
@@ -143,16 +144,17 @@ class TableLayout extends StatelessWidget {
                     ? () => onTapPlayer(bottomPlayer.uid)
                     : null,
                 child: PlayerZone(
-                  key: playerZoneKeys[bottomPlayer.uid],
+                  key: ValueKey('zone_${bottomPlayer.uid}'),
                   player: bottomPlayer,
                   isActive: bottomPlayer.uid == activePlayerUid,
                   isCurrentUser: true,
                   compact: true,
                   isSelected: selectedTargetUid == bottomPlayer.uid,
-                  shieldKey: shieldKeys[bottomPlayer.uid],
-                  pvKeys: pvKeys[bottomPlayer.uid] ?? const <GlobalKey>[],
+                  anchors: anchors.playingAnchorsFor(bottomPlayer),
+                  visualEffects:
+                      playerEffects[bottomPlayer.uid] ??
+                      PlayerZoneVisualEffects.none,
                   hideShield: hiddenShieldUid == bottomPlayer.uid,
-                  chargesKey: chargeKeys[bottomPlayer.uid],
                   hideCharges: hiddenChargesUid == bottomPlayer.uid,
                 ),
               ),
@@ -178,129 +180,27 @@ class TableLayout extends StatelessWidget {
   }
 
   _TableSceneLayout _computeSceneLayout(Size size, int opponentCount) {
-    final angles = _computeAngles(opponentCount);
-    final cx = size.width / 2;
-    final tableWidth = _tableWidthFor(size.width);
-    final tableHeight = _tableHeightFor(size.height);
+    final layout = computeTableSceneLayout(
+      size: size,
+      opponentCount: opponentCount,
+      config: _tableGeometry,
+    );
 
-    _TableSceneLayout? fallback;
-
-    for (double scale = 1.0; scale >= _opponentMinScale; scale -= 0.04) {
-      final width = _opponentNaturalWidth * scale;
-      final panelHeight = _opponentNaturalHeight * scale;
-      final height = panelHeight + (kCardH * scale) + (8 * scale);
-      final cy = min(
-        size.height - 12.0 - tableHeight / 2,
-        max(
-          size.height * 0.60,
-          _tableTopPadding + tableHeight / 2 + height + 16,
-        ),
-      );
-      final rx = min(
-        size.width / 2 - _tableSidePadding - width / 2,
-        tableWidth / 2 + width / 2 + 52,
-      );
-      final ry = min(
-        cy - _tableTopPadding - height / 2,
-        tableHeight / 2 + height / 2 + _opponentTableGap,
-      );
-
-      final placements = [
-        for (final angle in angles)
+    return _TableSceneLayout(
+      cx: layout.cx,
+      cy: layout.cy,
+      scale: layout.scale,
+      tableWidth: layout.tableWidth,
+      tableHeight: layout.tableHeight,
+      placements: [
+        for (final placement in layout.placements)
           _OpponentPlacement(
-            width: width,
-            height: height,
-            left: cx + rx * cos(angle) - width / 2,
-            top: cy - ry * sin(angle) - height / 2,
+            left: placement.left,
+            top: placement.top,
+            width: placement.width,
+            height: placement.height,
           ),
-      ];
-
-      fallback ??= _TableSceneLayout(
-        cx: cx,
-        cy: cy,
-        scale: scale,
-        tableWidth: tableWidth,
-        tableHeight: tableHeight,
-        placements: placements,
-      );
-
-      final hasOverflow = placements.any(
-        (placement) =>
-            placement.left < _tableSidePadding ||
-            placement.right > size.width - _tableSidePadding ||
-            placement.top < _tableTopPadding,
-      );
-
-      final tableRect = Rect.fromCenter(
-        center: Offset(cx, cy),
-        width: tableWidth,
-        height: tableHeight,
-      );
-      final hasTableOverlap = placements.any((p) => p.rect.overlaps(tableRect));
-
-      if (hasOverflow || _hasOverlap(placements) || hasTableOverlap) {
-        continue;
-      }
-
-      return _TableSceneLayout(
-        cx: cx,
-        cy: cy,
-        scale: scale,
-        tableWidth: tableWidth,
-        tableHeight: tableHeight,
-        placements: placements,
-      );
-    }
-
-    return fallback ??
-        _TableSceneLayout(
-          cx: cx,
-          cy: size.height * 0.58,
-          scale: _opponentMinScale,
-          tableWidth: tableWidth,
-          tableHeight: tableHeight,
-          placements: const [],
-        );
-  }
-
-  bool _hasOverlap(List<_OpponentPlacement> placements) {
-    for (int i = 0; i < placements.length; i++) {
-      for (int j = i + 1; j < placements.length; j++) {
-        if (placements[i].rect
-            .inflate(_opponentGap / 2)
-            .overlaps(placements[j].rect.inflate(_opponentGap / 2))) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  double _tableWidthFor(double width) {
-    final maxWidth = max(320.0, width - _tableSidePadding * 2);
-    return min(width * 0.52, maxWidth);
-  }
-
-  double _tableHeightFor(double height) {
-    return min(max(120.0, height * 0.34), 212.0);
-  }
-
-  List<double> _computeAngles(int count) {
-    if (count == 0) return const [];
-    if (count == 1) return const [pi / 2];
-    if (count == 2) return const [pi * 0.84, pi * 0.16];
-
-    final span = switch (count) {
-      3 => pi,
-      4 => pi * 1.10,
-      _ => pi * 1.20,
-    };
-    final start = pi / 2 + span / 2;
-    final end = pi / 2 - span / 2;
-
-    return List.generate(
-      count,
-      (index) => start + (end - start) * (index / (count - 1)),
+      ],
     );
   }
 
@@ -320,22 +220,22 @@ class TableLayout extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             PlayerZone(
-              key: playerZoneKeys[player.uid],
+              key: ValueKey('zone_${player.uid}'),
               player: player,
               isActive: player.uid == activePlayerUid,
               isCurrentUser: false,
               compact: true,
               isSelected: isSelected,
               scale: scale,
-              shieldKey: shieldKeys[player.uid],
-              pvKeys: pvKeys[player.uid] ?? const <GlobalKey>[],
+              anchors: anchors.playingAnchorsFor(player),
+              visualEffects:
+                  playerEffects[player.uid] ?? PlayerZoneVisualEffects.none,
               hideShield: hiddenShieldUid == player.uid,
-              chargesKey: chargeKeys[player.uid],
               hideCharges: hiddenChargesUid == player.uid,
             ),
             SizedBox(height: 4 * scale),
             _PendingCardSlot(
-              slotKey: pendingCardSlotKeys[player.uid],
+              slotKey: anchors.pendingKeyFor(player.uid),
               scale: scale,
               card: null,
               showFaceUp: false,
@@ -419,7 +319,7 @@ class _DeckPile extends StatelessWidget {
 class _DiscardPile extends StatelessWidget {
   final List<GameCard> cards;
 
-  const _DiscardPile({required this.cards});
+  const _DiscardPile({super.key, required this.cards});
 
   static const _rotations = [-0.12, 0.18, -0.06, 0.22, -0.15];
   static const _offsets = [

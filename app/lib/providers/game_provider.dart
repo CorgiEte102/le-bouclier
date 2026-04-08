@@ -135,14 +135,6 @@ class GameNotifier extends Notifier<MatchState?> {
     return _randomUid(excluding: {voterUid});
   }
 
-  SetupPlacement randomSetupPlacementFor(PlayerState player) {
-    final options = <SetupPlacement>[
-      if (player.shield == null) SetupPlacement.shield,
-      if (player.pvCards.length < 3) SetupPlacement.pv,
-    ];
-    return options[_rng.nextInt(options.length)];
-  }
-
   String _randomUid({required Set<String> excluding}) {
     final current = state;
     if (current == null) {

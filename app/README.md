@@ -1,17 +1,43 @@
-# le_bouclier_app
+# App Flutter
 
-A new Flutter project.
+Ce dossier contient l'application Flutter du prototype local de **Le Bouclier**.
 
-## Getting Started
+## Entrees principales
 
-This project is a starting point for a Flutter application.
+- `lib/main.dart`
+- `lib/screens/home_screen.dart`
+- `lib/screens/pregame_screen.dart`
+- `lib/screens/game_screen.dart`
+- `lib/screens/animation_lab_screen.dart`
 
-A few resources to get you started if this is your first Flutter project:
+## Role du dossier
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+`app/` porte:
+- l'interface du prototype
+- le pont vers `packages/game_core`
+- les layouts de table et de zones joueur
+- les animations de cartes
+- le labo d'animations debug
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Le document projet de reference reste a la racine du monorepo:
+- `../README.md`
+
+## Commandes utiles
+
+```bash
+flutter run -d windows
+flutter analyze
+flutter test
+```
+
+## Animation Lab
+
+Le labo est visible:
+- en debug
+- ou via `--dart-define=ANIMATION_LAB=true`
+
+Exemple:
+
+```bash
+flutter run -d windows --dart-define=ANIMATION_LAB=true
+```
