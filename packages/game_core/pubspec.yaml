@@ -1,10 +1,12 @@
 name: game_core
-description: Moteur de règles pur Dart pour Le Bouclier. Aucune dépendance Flutter.
+description: Moteur de regles pur Dart pour Le Bouclier.
 version: 0.1.0
+publish_to: none
+resolution: workspace
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ^3.11.4
 
 dev_dependencies:
+  lints: ^6.0.0
   test: ^1.24.0
-  lints: ^3.0.0

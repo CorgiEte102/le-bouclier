@@ -6,6 +6,8 @@ class AnimationProfile {
   final Duration attackDuration;
   final RangeValues setupFlipWindow;
   final RangeValues shieldFlipWindow;
+  final double chargeHandoffProgress;
+  final RangeValues chargeCounterWindow;
   final RangeValues attackTravelWindow;
   final RangeValues flipWindow;
   final double chargeStagger;
@@ -24,6 +26,8 @@ class AnimationProfile {
     required this.attackDuration,
     required this.setupFlipWindow,
     required this.shieldFlipWindow,
+    required this.chargeHandoffProgress,
+    required this.chargeCounterWindow,
     required this.attackTravelWindow,
     required this.flipWindow,
     required this.chargeStagger,
@@ -43,6 +47,8 @@ class AnimationProfile {
     attackDuration: Duration(milliseconds: 6000),
     setupFlipWindow: RangeValues(0.74, 1.0),
     shieldFlipWindow: RangeValues(0.72, 0.90),
+    chargeHandoffProgress: 0.96,
+    chargeCounterWindow: RangeValues(0.97, 1.00),
     attackTravelWindow: RangeValues(0.00, 0.22),
     flipWindow: RangeValues(0.20, 0.44),
     chargeStagger: 0.09,
@@ -64,6 +70,8 @@ class AnimationProfile {
     Duration? attackDuration,
     RangeValues? setupFlipWindow,
     RangeValues? shieldFlipWindow,
+    double? chargeHandoffProgress,
+    RangeValues? chargeCounterWindow,
     RangeValues? attackTravelWindow,
     RangeValues? flipWindow,
     double? chargeStagger,
@@ -82,6 +90,9 @@ class AnimationProfile {
       attackDuration: attackDuration ?? this.attackDuration,
       setupFlipWindow: setupFlipWindow ?? this.setupFlipWindow,
       shieldFlipWindow: shieldFlipWindow ?? this.shieldFlipWindow,
+      chargeHandoffProgress:
+          chargeHandoffProgress ?? this.chargeHandoffProgress,
+      chargeCounterWindow: chargeCounterWindow ?? this.chargeCounterWindow,
       attackTravelWindow: attackTravelWindow ?? this.attackTravelWindow,
       flipWindow: flipWindow ?? this.flipWindow,
       chargeStagger: chargeStagger ?? this.chargeStagger,

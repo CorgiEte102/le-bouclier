@@ -1,11 +1,14 @@
 # Le Bouclier
 
-Le Bouclier est un jeu de cartes en tour par tour, developpe ici comme **prototype local Flutter/Desktop** au-dessus d'un moteur de regles Dart pur.
+Le Bouclier est un jeu de cartes en tour par tour developpe comme **monorepo Dart/Flutter**.
 
-Le produit vise a terme des parties online en salons prives. Aujourd'hui, le repo couvre surtout:
-- un moteur metier testable dans `packages/game_core`
-- une application Flutter jouable dans `app`
-- un labo d'animations debug pour travailler les effets sans rejouer une partie complete
+Le repo est maintenant organise pour une architecture proche du dossier technique:
+- `game_core` reste le **domaine pur**
+- `game_application` orchestre les cas d'usage locaux
+- `app` reste la **presentation Flutter**
+- les packages `game_models`, `game_protocol`, `game_sync`, `game_persistence` et `game_net` preparents la future couche online
+
+Aujourd'hui, le prototype reste **local / desktop-first**, mais la structure du repo n'est plus bloquee sur ce mode.
 
 ## Etat du projet
 
@@ -17,10 +20,9 @@ Le prototype actuel sait deja gerer:
 - les tours normaux et le mode berserk
 - les actions `Bouclier`, `Charge` et `Attaque`
 - les animations de pioche, charge, remplacement de bouclier et attaque
-- un effet de `heavy impact` sur les grosses attaques
 - un `Animation Lab` pour rejouer des scenes deterministes
 
-Les packages `game_backend` et `game_models` existent deja dans le monorepo, mais ne portent pas encore la future version online.
+La cible online du dossier technique n'est pas encore branchée au gameplay, mais les couches preparatoires existent desormais dans le monorepo.
 
 ## Regles actuellement implementees
 
@@ -127,9 +129,13 @@ Le prototype s'appuie deja dessus pour:
 le-bouclier/
 |-- app/
 |-- packages/
+|   |-- game_application/
 |   |-- game_core/
-|   |-- game_backend/
-|   `-- game_models/
+|   |-- game_models/
+|   |-- game_protocol/
+|   |-- game_sync/
+|   |-- game_persistence/
+|   `-- game_net/
 `-- README.md
 ```
 
@@ -156,13 +162,76 @@ Fichiers clefs:
 - `packages/game_core/lib/src/engine/pv_resolver.dart`
 - `packages/game_core/lib/src/engine/auto_play_resolver.dart`
 
+### `packages/game_application`
+
+`game_application` est une couche Dart pure placee entre l'UI et le moteur.
+
+Responsabilites actuelles:
+- controller de session locale
+- etat applicatif de session
+- port principal consomme par l'app
+
+Objectif:
+- sortir progressivement l'orchestration de `app/`
+- preparer les modes `local`, `host` et `client`
+
+### `packages/game_models`
+
+DTOs seralisables et mappers domaine `<->` JSON.
+
+Responsabilites:
+- `MatchStateDto`
+- `PlayerStateDto`
+- `GameActionDto`
+- `SnapshotDto`
+- `EventDto`
+
+### `packages/game_protocol`
+
+Types de messages reseau et enveloppes versionnees.
+
+Responsabilites:
+- `ProtocolEnvelope`
+- `ClientCommand`
+- `ServerEvent`
+- validation structurelle de base
+
+### `packages/game_sync`
+
+Couche de synchronisation et de reprise.
+
+Responsabilites:
+- snapshots
+- journal d'evenements
+- curseur de sync
+- etat de migration d'hote
+
+### `packages/game_persistence`
+
+Adapters de stockage local, actuellement bases sur fichiers JSON / JSONL.
+
+Responsabilites:
+- lecture / ecriture de snapshots
+- lecture / ecriture du journal d'evenements
+
+### `packages/game_net`
+
+Adapters reseau WebSocket.
+
+Responsabilites:
+- client WebSocket
+- serveur WebSocket
+- transport de `ProtocolEnvelope`
+
 ### `app`
 
 `app` contient l'application Flutter du prototype.
 
 Blocs principaux:
+- `app/lib/bootstrap/session_port_provider.dart`
+  composition locale de session
 - `app/lib/providers/game_provider.dart`
-  pont entre l'UI et `game_core`
+  adaptateur Riverpod vers `game_application`
 - `app/lib/screens/home_screen.dart`
   entree locale du prototype
 - `app/lib/screens/pregame_screen.dart`
@@ -171,14 +240,14 @@ Blocs principaux:
   table de jeu et orchestration du flux de partie
 - `app/lib/screens/game_screen_widgets.dart`
   widgets extraits de l'ecran principal
-- `app/lib/screens/game_screen_key_registry.dart`
-  registre des `GlobalKey` utilises par la table et les animations
 - `app/lib/widgets/table_layout.dart`
   placement des joueurs autour de la table
 - `app/lib/widgets/player_zone.dart`
   rendu d'une zone joueur
 - `app/lib/animation/card_animator.dart`
   orchestration des overlays d'animation
+- `app/lib/animation/scene_anchor_registry.dart`
+  registre d'ancres partage entre jeu et lab
 - `app/lib/widgets/flying_card.dart`
   rendu des sequences animees
 
@@ -219,11 +288,19 @@ flutter run -d windows --dart-define=ANIMATION_LAB=true
 ### Analyse statique
 
 ```bash
+dart pub get
+
 cd app
 flutter analyze
 
-cd ../packages/game_core
-dart analyze
+cd ..
+dart analyze packages/game_core
+dart analyze packages/game_application
+dart analyze packages/game_models
+dart analyze packages/game_protocol
+dart analyze packages/game_sync
+dart analyze packages/game_persistence
+dart analyze packages/game_net
 ```
 
 ### Tests
@@ -232,22 +309,30 @@ dart analyze
 cd app
 flutter test
 
-cd ../packages/game_core
-dart test
+cd ..
+dart test packages/game_core
+dart test packages/game_application
+dart test packages/game_models
+dart test packages/game_protocol
+dart test packages/game_sync
+dart test packages/game_persistence
+dart test packages/game_net
 ```
 
 ## Conventions importantes
 
 - `game_core` reste la seule source de verite metier
+- `game_application` orchestre les cas d'usage sans dependre de Flutter
 - l'UI Flutter ne doit pas reimplementer les regles du jeu
 - les animations et le labo sont des outils de presentation, pas la logique de resolution
+- `game_models`, `game_protocol`, `game_sync`, `game_persistence` et `game_net` restent des couches d'infrastructure ou de frontiere, pas du domaine
 - le prototype local actuel n'est pas encore la version online ciblee
 
 ## Roadmap courte
 
 Les prochains gros chantiers probables sont:
-- clarifier encore le flux UI autour de `game_screen`
+- brancher le transport WebSocket sur `game_application`
+- ajouter create/join lobby dans l'app
+- brancher snapshots + journal dans le flow de session
+- ajouter reconnexion puis migration d'hote
 - stabiliser et peaufiner le labo d'animations
-- brancher `game_models` pour la serialisation
-- brancher `game_backend` pour Auth / Firestore / salons prives
-- ajouter un vrai menu `Creer un salon / Rejoindre un salon`

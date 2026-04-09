@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install workspace dependencies
+        run: dart pub get
+
+      - name: Analyze Dart packages
+        run: |
+          dart analyze packages/game_core
+          dart analyze packages/game_application
+          dart analyze packages/game_models
+          dart analyze packages/game_protocol
+          dart analyze packages/game_sync
+          dart analyze packages/game_persistence
+          dart analyze packages/game_net
+
+      - name: Test Dart packages
+        run: |
+          dart test packages/game_core
+          dart test packages/game_application
+          dart test packages/game_models
+          dart test packages/game_protocol
+          dart test packages/game_sync
+          dart test packages/game_persistence
+          dart test packages/game_net
+
+      - name: Analyze Flutter app
+        working-directory: app
+        run: flutter analyze
+
+      - name: Test Flutter app
+        working-directory: app
+        run: flutter test

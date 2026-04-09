@@ -6,6 +6,7 @@ import 'package:game_core/game_core.dart';
 import '../animation/animation_lab_models.dart';
 import '../animation/animation_profile.dart';
 import '../animation/attack_visual_plan.dart';
+import '../animation/charge_pile_layout.dart';
 import '../animation/player_zone_visual_effects.dart';
 import '../animation/scene_anchor_registry.dart';
 import '../widgets/flying_card.dart';
@@ -96,7 +97,14 @@ class _AnimationLabScreenState extends State<AnimationLabScreen>
     return _anchors.rectFor(id, sceneRootContext: _boardKey.currentContext);
   }
 
-  bool get _showSettledScene => _controller.value >= 0.999;
+  bool get _overlayFinished => _controller.value >= 0.999;
+
+  bool get _showSettledScene {
+    if (_scenario.kind == AnimationScenarioKind.charge) {
+      return _controller.value >= _profile.chargeHandoffProgress;
+    }
+    return _overlayFinished;
+  }
 
   AttackVisualPlan? _attackPlanFor(AnimationLabFixture fixture) {
     final action = fixture.action;
@@ -112,6 +120,21 @@ class _AnimationLabScreenState extends State<AnimationLabScreen>
   Map<String, PlayerZoneVisualEffects> _playerEffectsFor(
     AnimationLabFixture fixture,
   ) {
+    if (_scenario.kind == AnimationScenarioKind.charge && fixture.targetUid != null) {
+      if (_controller.value < _profile.chargeHandoffProgress) {
+        return const <String, PlayerZoneVisualEffects>{};
+      }
+
+      final effect = PlayerZoneVisualEffects(
+        charge: ChargeEffectState.counterReveal(
+          progress: _controller.value,
+          window: _profile.chargeCounterWindow,
+        ),
+      );
+
+      return <String, PlayerZoneVisualEffects>{fixture.targetUid!: effect};
+    }
+
     if (!_isAttackScenario || fixture.targetUid == null) {
       return const <String, PlayerZoneVisualEffects>{};
     }
@@ -164,7 +187,7 @@ class _AnimationLabScreenState extends State<AnimationLabScreen>
   }
 
   Widget _buildOverlay(AnimationLabFixture fixture) {
-    if (_showSettledScene) {
+    if (_overlayFinished) {
       return const SizedBox.shrink();
     }
 
@@ -185,10 +208,18 @@ class _AnimationLabScreenState extends State<AnimationLabScreen>
         final from = _sceneRect(const SceneAnchorId.deck());
         final to = _sceneRect(SceneAnchorId.chargeLanding(fixture.targetUid!));
         if (from == null || to == null) return const SizedBox.shrink();
-        return DrawingCard(
+        final finalChargeCount =
+            fixture.settledState.playerByUid(fixture.targetUid!)?.charges.length ??
+            1;
+        final layout = ChargePileLayout.fromLandingRect(
+          landingRectInScene: to,
+          count: finalChargeCount,
+        );
+        return ChargeInsertionFlight(
           animation: animation,
           from: from,
-          to: to,
+          to: layout.rectForNewCardInScene(to),
+          finalAngle: layout.newCardPlacement.angle,
           profile: _profile,
         );
       case AnimationScenarioKind.shieldReplace:

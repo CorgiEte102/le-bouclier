@@ -1,0 +1,16 @@
+name: game_persistence
+description: Stockage local snapshots et event logs pour Le Bouclier.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  game_sync:
+    path: ../game_sync
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.24.0

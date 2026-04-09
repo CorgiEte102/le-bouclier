@@ -285,11 +285,18 @@ class _GameScreenState extends ConsumerState<GameScreen>
     });
 
     _showStatus(GameScreenLogic.buildStatusMessage(state, action));
-    await _animateAction(action: action, card: card, state: state);
+    final committedDuringAnimation = await _animateAction(
+      action: action,
+      card: card,
+      state: state,
+      commit: commit,
+    );
 
     if (!mounted) return;
 
-    commit();
+    if (!committedDuringAnimation) {
+      commit();
+    }
     setState(() {
       _animating = false;
       _hiddenShieldUid = null;
@@ -322,10 +329,26 @@ class _GameScreenState extends ConsumerState<GameScreen>
     _chargesUsed = 0;
   });
 
-  Future<void> _animateAction({
+  PlayerZoneVisualEffects _buildChargeCounterEffects({
+    required double progress,
+  }) {
+    if (progress < _animator.profile.chargeHandoffProgress) {
+      return PlayerZoneVisualEffects.none;
+    }
+
+    return PlayerZoneVisualEffects(
+      charge: ChargeEffectState.counterReveal(
+        progress: progress,
+        window: _animator.profile.chargeCounterWindow,
+      ),
+    );
+  }
+
+  Future<bool> _animateAction({
     required GameAction action,
     required GameCard card,
     required MatchState state,
+    required VoidCallback commit,
   }) async {
     switch (action) {
       case AttackAction(:final targetUid):
@@ -375,14 +398,37 @@ class _GameScreenState extends ConsumerState<GameScreen>
             });
           },
         );
+        return false;
       case ChargeAction():
+        final targetPlayer = state.playerByUid(action.targetUid);
+        final currentCount = targetPlayer?.charges.length ?? 0;
+        final finalCount = currentCount + 1;
+        var committed = false;
         await _animator.animateDrawToCharge(
           context: context,
           card: card,
           anchors: _anchors,
           fromAnchor: const SceneAnchorId.deck(),
           targetAnchor: SceneAnchorId.chargeLanding(action.targetUid),
+          finalChargeCount: finalCount,
+          onProgress: (progress) {
+            if (!committed &&
+                progress >= _animator.profile.chargeHandoffProgress) {
+              committed = true;
+              commit();
+            }
+            if (!mounted) return;
+            final effect = _buildChargeCounterEffects(progress: progress);
+            setState(() {
+              _playerEffects = effect.isEmpty
+                  ? const <String, PlayerZoneVisualEffects>{}
+                  : <String, PlayerZoneVisualEffects>{
+                      action.targetUid: effect,
+                    };
+            });
+          },
         );
+        return committed;
       case ChangeShieldAction():
         await _animator.animateDrawToShield(
           context: context,
@@ -392,6 +438,7 @@ class _GameScreenState extends ConsumerState<GameScreen>
           targetAnchor: SceneAnchorId.shield(action.targetUid),
           replacedShield: GameScreenLogic.replacedShieldFor(state, action),
         );
+        return false;
     }
   }
 

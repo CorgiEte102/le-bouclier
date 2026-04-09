@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game_core/game_core.dart';
 import 'package:le_bouclier_app/animation/charge_pile_layout.dart';
+import 'package:le_bouclier_app/animation/player_zone_visual_effects.dart';
 import 'package:le_bouclier_app/animation/scene_anchor_registry.dart';
+import 'package:le_bouclier_app/widgets/card_widget.dart';
 import 'package:le_bouclier_app/widgets/player_zone.dart';
 
 void main() {
@@ -80,5 +82,43 @@ void main() {
     expect(one.size, three.size);
     expect(empty.landingRect, one.landingRect);
     expect(one.landingRect, three.landingRect);
+  });
+
+  testWidgets('player zone does not render a preview charge card', (
+    tester,
+  ) async {
+    final player = PlayerState(
+      uid: 'player_1',
+      nickname: 'Bot 1',
+      seat: 0,
+      pvCards: const [
+        GameCard(value: 3, suit: Suit.pique),
+        GameCard(value: 4, suit: Suit.coeur),
+        GameCard(value: 5, suit: Suit.trefle),
+      ],
+      shield: const GameCard(value: 7, suit: Suit.carreau),
+      charges: const [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PlayerZone(
+            player: player,
+            isActive: false,
+            isCurrentUser: false,
+            visualEffects: PlayerZoneVisualEffects(
+              charge: ChargeEffectState.counterReveal(
+                progress: 0.98,
+                window: const RangeValues(0.97, 1.0),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(FaceDownCardWidget), findsNothing);
+    expect(find.textContaining('×'), findsNothing);
   });
 }

@@ -14,7 +14,8 @@ Ce dossier contient l'application Flutter du prototype local de **Le Bouclier**.
 
 `app/` porte:
 - l'interface du prototype
-- le pont vers `packages/game_core`
+- la presentation Flutter
+- l'adaptation Riverpod vers `packages/game_application`
 - les layouts de table et de zones joueur
 - les animations de cartes
 - le labo d'animations debug
@@ -25,10 +26,25 @@ Le document projet de reference reste a la racine du monorepo:
 ## Commandes utiles
 
 ```bash
+dart pub get
 flutter run -d windows
 flutter analyze
 flutter test
 ```
+
+## Architecture locale actuelle
+
+Le flux local passe maintenant par:
+- `lib/bootstrap/session_port_provider.dart`
+- `lib/providers/game_provider.dart`
+- `packages/game_application`
+- `packages/game_core`
+
+En clair:
+- l'ecran Flutter envoie une intention
+- `game_provider` delegue a la couche application
+- la couche application orchestre le moteur
+- `game_core` applique les regles
 
 ## Animation Lab
 

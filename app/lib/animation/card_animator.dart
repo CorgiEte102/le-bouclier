@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:game_core/game_core.dart';
 
+import 'charge_pile_layout.dart';
 import 'scene_anchor_registry.dart';
 import '../widgets/flying_card.dart';
 import 'animation_profile.dart';
@@ -27,7 +28,9 @@ class CardAnimator {
     required SceneAnchorRegistry anchors,
     required SceneAnchorId fromAnchor,
     required SceneAnchorId targetAnchor,
+    required int finalChargeCount,
     BuildContext? sceneRootContext,
+    ValueChanged<double>? onProgress,
   }) async {
     final overlay = Overlay.of(context);
     final from = anchors.rectFor(
@@ -39,14 +42,21 @@ class CardAnimator {
       sceneRootContext: sceneRootContext,
     );
     if (from == null || to == null) return;
+    final layout = ChargePileLayout.fromLandingRect(
+      landingRectInScene: to,
+      count: finalChargeCount,
+    );
+    final targetRect = layout.rectForNewCardInScene(to);
 
     await _playOverlay(
       overlay: overlay,
       duration: profile.drawDuration,
-      builder: (animation) => DrawingCard(
+      onProgress: onProgress,
+      builder: (animation) => ChargeInsertionFlight(
         animation: animation,
         from: from,
-        to: to,
+        to: targetRect,
+        finalAngle: layout.newCardPlacement.angle,
         profile: profile,
       ),
     );

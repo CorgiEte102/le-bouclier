@@ -170,7 +170,8 @@ class PlayerZone extends StatelessWidget {
                 ),
               _ChargeAnchorSlot(
                 landingKey: anchors.chargeLandingKey,
-                count: player.charges.length,
+                actualCount: player.charges.length,
+                effect: visualEffects.charge,
                 compact: compact,
                 scale: _uiScale,
                 visible: player.charges.isNotEmpty,
@@ -333,12 +334,14 @@ class _ShieldImpactPainter extends CustomPainter {
 }
 
 class _ChargesStack extends StatelessWidget {
-  final int count;
+  final int actualCount;
+  final ChargeEffectState effect;
   final bool compact;
   final double scale;
 
   const _ChargesStack({
-    required this.count,
+    required this.actualCount,
+    required this.effect,
     required this.compact,
     this.scale = 1.0,
   });
@@ -346,14 +349,12 @@ class _ChargesStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = ChargePileLayout.build(
-      count: count,
+      count: actualCount,
       compact: compact,
       scale: scale,
     );
-    final visibleCount = min(
-      max(1, count),
-      ChargePileLayout.maxVisibleCards,
-    );
+    final actualVisibleCount = actualCount.clamp(0, ChargePileLayout.maxVisibleCards);
+    final counterProgress = effect.managesCounter ? effect.counterProgress : 1.0;
 
     return SizedBox(
       width: layout.size.width,
@@ -361,35 +362,27 @@ class _ChargesStack extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          for (int index = 0; index < visibleCount; index++)
+          for (int index = 0; index < actualVisibleCount; index++)
             Positioned(
               left: layout.visibleCards[index].rect.left,
               top: layout.visibleCards[index].rect.top,
-              child: Transform.rotate(
-                angle: layout.visibleCards[index].angle,
-                child: FaceDownCardWidget(width: layout.cardWidth),
+              child: Opacity(
+                opacity: 1,
+                child: Transform.rotate(
+                  angle: layout.visibleCards[index].angle,
+                  child: FaceDownCardWidget(width: layout.cardWidth),
+                ),
               ),
             ),
           Positioned(
             left: layout.counterOffset.dx,
             top: layout.counterOffset.dy,
             width: layout.counterWidth,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '\u00D7',
-                  style: TextStyle(
-                    color: Colors.white38,
-                    fontSize: (compact ? 9 : 10) * scale,
-                  ),
-                ),
-                VectorGlyphText(
-                  text: '$count',
-                  color: Colors.white38,
-                  height: (compact ? 9 : 10) * scale,
-                ),
-              ],
+            child: _ChargeCounter(
+              actualCount: actualCount,
+              progress: counterProgress,
+              compact: compact,
+              scale: scale,
             ),
           ),
         ],
@@ -400,7 +393,8 @@ class _ChargesStack extends StatelessWidget {
 
 class _ChargeAnchorSlot extends StatelessWidget {
   final GlobalKey? landingKey;
-  final int count;
+  final int actualCount;
+  final ChargeEffectState effect;
   final bool compact;
   final double scale;
   final bool visible;
@@ -408,7 +402,8 @@ class _ChargeAnchorSlot extends StatelessWidget {
 
   const _ChargeAnchorSlot({
     required this.landingKey,
-    required this.count,
+    required this.actualCount,
+    required this.effect,
     required this.compact,
     required this.scale,
     required this.visible,
@@ -418,7 +413,7 @@ class _ChargeAnchorSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = ChargePileLayout.build(
-      count: count,
+      count: actualCount,
       compact: compact,
       scale: scale,
     );
@@ -443,11 +438,62 @@ class _ChargeAnchorSlot extends StatelessWidget {
             ),
             Opacity(
               opacity: visible && !hidden ? 1 : 0,
-              child: _ChargesStack(count: count, compact: compact, scale: scale),
+              child: _ChargesStack(
+                actualCount: actualCount,
+                effect: effect,
+                compact: compact,
+                scale: scale,
+              ),
             ),
           ],
         ),
       ),
     );
+  }
+}
+
+class _ChargeCounter extends StatelessWidget {
+  final int actualCount;
+  final double progress;
+  final bool compact;
+  final double scale;
+
+  const _ChargeCounter({
+    required this.actualCount,
+    required this.progress,
+    required this.compact,
+    required this.scale,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textHeight = (compact ? 9 : 10) * scale;
+    final style = TextStyle(
+      color: Colors.white38,
+      fontSize: textHeight,
+    );
+
+    Widget counterText(int count, double opacity) {
+      return Opacity(
+        opacity: opacity,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('\u00D7', style: style),
+            VectorGlyphText(
+              text: '$count',
+              color: Colors.white38,
+              height: textHeight,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (actualCount <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    return counterText(actualCount, progress.clamp(0.0, 1.0));
   }
 }

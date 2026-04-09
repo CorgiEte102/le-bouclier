@@ -175,6 +175,56 @@ class DrawingCard extends StatelessWidget {
   }
 }
 
+class ChargeInsertionFlight extends StatelessWidget {
+  final Animation<double> animation;
+  final Rect from;
+  final Rect to;
+  final double finalAngle;
+  final AnimationProfile profile;
+
+  const ChargeInsertionFlight({
+    super.key,
+    required this.animation,
+    required this.from,
+    required this.to,
+    required this.finalAngle,
+    this.profile = AnimationProfile.production,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (_, _) {
+        final frame = _tableTopThrowFrame(
+          from: from,
+          to: to,
+          progress: animation.value,
+          travelSize: Size(to.width, to.height),
+          liftHeight: 24,
+        );
+        final settleT = Curves.easeOut.transform(
+          ((animation.value - 0.78) / 0.22).clamp(0.0, 1.0),
+        );
+        final angle = frame.angle + (finalAngle - frame.angle) * settleT;
+
+        return Positioned(
+          left: frame.rect.left,
+          top: frame.rect.top,
+          width: frame.rect.width,
+          height: frame.rect.height,
+          child: Transform.rotate(
+            angle: angle,
+            child: RepaintBoundary(
+              child: _fillBox(FaceDownCardWidget(width: frame.rect.width)),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class SetupPlacementFlyingCard extends StatelessWidget {
   final Animation<double> animation;
   final Rect from;

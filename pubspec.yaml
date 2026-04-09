@@ -1,8 +1,16 @@
 name: le_bouclier_workspace
 description: Monorepo workspace pour Le Bouclier
+publish_to: none
+
+environment:
+  sdk: ^3.11.4
 
 workspace:
+  - packages/game_application
   - packages/game_core
   - packages/game_models
-  - packages/game_backend
+  - packages/game_protocol
+  - packages/game_sync
+  - packages/game_net
+  - packages/game_persistence
   - app
