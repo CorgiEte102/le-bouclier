@@ -4,15 +4,18 @@ import 'game_session_state.dart';
 
 abstract interface class GameSessionPort {
   GameSessionState get state;
+  Stream<GameSessionState> get states;
 
-  void startLocalMatch(List<String> playerNames, {int humanIndex = 0});
-  void registerVote(String voterUid, String targetUid);
-  void resolveVotes({String? randomFallback});
-  void drawSetupCard();
-  void placeSetupCard(SetupPlacement placement);
-  void beginTurn();
-  void commitAction(GameAction action);
-  void commitBotTurn();
-  void resetGame();
+  Future<void> startLocalMatch(List<String> playerNames, {int humanIndex = 0});
+  Future<void> startMatch();
+  Future<void> registerVote(String voterUid, String targetUid);
+  Future<void> resolveVotes({String? randomFallback});
+  Future<void> drawSetupCard();
+  Future<void> placeSetupCard(SetupPlacement placement);
+  Future<void> beginTurn();
+  Future<void> commitAction(GameAction action);
+  Future<void> commitBotTurn();
+  Future<void> resetGame();
+  Future<void> dispose();
   String randomVoteTargetFor(String voterUid, {String? preselectedUid});
 }

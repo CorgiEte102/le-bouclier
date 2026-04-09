@@ -10,6 +10,16 @@ environment:
 dependencies:
   game_core:
     path: ../game_core
+  game_models:
+    path: ../game_models
+  game_protocol:
+    path: ../game_protocol
+  game_sync:
+    path: ../game_sync
+  game_persistence:
+    path: ../game_persistence
+  game_net:
+    path: ../game_net
 
 dev_dependencies:
   lints: ^6.0.0
